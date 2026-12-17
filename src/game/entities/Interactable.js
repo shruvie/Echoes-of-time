@@ -1,33 +1,47 @@
 import Phaser from 'phaser';
+import { depthFor } from '../world/SuryagarhMap.js';
 
+/**
+ * A point of interest. `config.x/y` is the foot point on the ground; `config.lift`
+ * raises the item's sprite (e.g. onto a pedestal) without changing its sorting.
+ */
 export class Interactable {
   constructor(scene, config, options = {}) {
     this.scene = scene;
     this.config = config;
     this.id = config.id;
-    this.radius = options.radius ?? 68;
+    this.radius = config.radius ?? options.radius ?? 68;
     this.discovered = Boolean(options.discovered);
     this.collected = Boolean(options.collected);
 
-    const textureKey = options.textureKey || config.spriteKey || 'poi_pottery';
-    this.sprite = scene.add.sprite(config.x, config.y, textureKey);
-    this.sprite.setDepth(10 + Math.floor(config.y / 10));
+    const interior = config.locationId === 'hidden_chamber';
+    const spriteY = config.y - (config.lift || 0);
+    this.sprite = null;
+    this.halo = null;
+    if (!config.frame) return; // prompt-only target (its art belongs to the world)
 
-    // Soft golden indicator halo around undiscovered POIs so players notice them naturally
-    this.halo = scene.add.circle(config.x, config.y + 4, 22, 0xe4b54f, 0.16);
-    this.halo.setDepth(this.sprite.depth - 1);
+    const depth = depthFor(config.y, interior) + 0.5;
+    this.sprite = scene.add.image(config.x, spriteY, 'temple', config.frame).setOrigin(0.5, 1).setDepth(depth);
 
-    this.pulseTween = scene.tweens.add({
-      targets: this.halo,
-      scaleX: 1.25,
-      scaleY: 1.25,
-      alpha: 0.04,
-      duration: 1400,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
-
+    if (config.glow) {
+      // Soft golden aura so undiscovered finds are noticed naturally
+      this.halo = scene.add
+        .image(config.x, spriteY - this.sprite.height / 2, 'temple', 'glow_gold')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setScale(config.glow)
+        .setDepth(depth - 0.2);
+      this.pulseTween = scene.tweens.add({
+        targets: this.halo,
+        scale: config.glow * 1.18,
+        duration: 1400,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    }
+    if (config.collectible) {
+      this.bobTween = scene.tweens.add({ targets: this.sprite, y: spriteY - 3, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
     this.refreshVisualState();
   }
 
@@ -46,23 +60,14 @@ export class Interactable {
   }
 
   refreshVisualState() {
-    if (this.collected) {
-      // Artifact picked up—leave a subtle excavation marker or faint ghost outline
-      this.sprite.setAlpha(0.28);
-      this.sprite.setScale(0.88);
-      this.halo.setVisible(false);
-    } else if (this.discovered) {
-      this.sprite.setAlpha(1);
-      this.halo.setFillStyle(0x75a46c, 0.12);
-    } else {
-      this.sprite.setAlpha(1);
-      this.halo.setVisible(true);
-      this.halo.setFillStyle(0xe4b54f, 0.18);
-    }
+    // Collected artifacts leave their pedestal; examined landmarks keep a fainter aura
+    this.sprite?.setVisible(!this.collected);
+    this.halo?.setVisible(!this.collected).setTint(this.discovered ? 0x8c7a4a : 0xffffff);
   }
 
   destroy() {
-    if (this.pulseTween) this.pulseTween.stop();
+    this.pulseTween?.stop();
+    this.bobTween?.stop();
     this.sprite?.destroy();
     this.halo?.destroy();
   }

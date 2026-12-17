@@ -3,6 +3,8 @@ import { SaveSystem, createInitialGameState } from '../systems/SaveSystem.js';
 import { audioSystem } from '../systems/AudioSystem.js';
 import { buildSuryagarhWorld } from '../world/SuryagarhMap.js';
 import { WORLD_CONFIG } from '../data/locations.js';
+import { fitCameraZoom } from '../world/camera.js';
+import { DEPTH } from '../world/SuryagarhMap.js';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -18,10 +20,12 @@ export class MenuScene extends Phaser.Scene {
     // Render live Suryagarh courtyard backdrop behind the main menu
     this.cameras.main.setBounds(0, 0, WORLD_CONFIG.width, WORLD_CONFIG.height);
     buildSuryagarhWorld(this, false);
-    this.cameras.main.centerOn(1176, 912);
+    fitCameraZoom(this, { backdrop: true });
+    this.cameras.main.centerOn(1176, 820);
 
     // Floating dust motes in the sunlight
-    this.add.particles(0, 0, 'particle_mote', {
+    this.add.particles(0, 0, 'temple', {
+      frame: 'mote',
       x: { min: 700, max: 1650 },
       y: { min: 450, max: 1250 },
       lifespan: 4500,
@@ -31,7 +35,7 @@ export class MenuScene extends Phaser.Scene {
       alpha: { start: 0.45, end: 0 },
       frequency: 140,
       quantity: 1
-    }).setDepth(30);
+    }).setDepth(DEPTH.particles);
 
     this.renderMenu();
 
@@ -134,8 +138,8 @@ export class MenuScene extends Phaser.Scene {
 
   update(_, delta) {
     this.panAngle += delta * 0.00025;
-    const cx = 1176 + Math.cos(this.panAngle) * 140;
-    const cy = 860 + Math.sin(this.panAngle * 0.8) * 90;
+    const cx = 1176 + Math.cos(this.panAngle) * 90;
+    const cy = 800 + Math.sin(this.panAngle * 0.8) * 50;
     this.cameras.main.centerOn(cx, cy);
   }
 }

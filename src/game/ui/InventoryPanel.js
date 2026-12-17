@@ -1,5 +1,5 @@
 import { escapeHtml } from './GameHUD.js';
-import { getIconSvg } from './icons.js';
+import { getIcon } from './icons.js';
 
 export function renderInventoryPanel(container, { items, discoveryProgress, onClose }) {
   const cardsHtml = items
@@ -8,7 +8,7 @@ export function renderInventoryPanel(container, { items, discoveryProgress, onCl
         return `
           <div class="artifact-card locked">
             <div class="artifact-card-head">
-              <div class="artifact-thumb">${getIconSvg('emblem')}</div>
+              <div class="artifact-thumb">${getIcon('emblem')}</div>
               <div>
                 <div class="artifact-name">Undiscovered Artifact</div>
                 <div class="artifact-loc">Region: ${escapeHtml(item.locationName)}</div>
@@ -27,7 +27,7 @@ export function renderInventoryPanel(container, { items, discoveryProgress, onCl
       return `
         <div class="artifact-card collected">
           <div class="artifact-card-head">
-            <div class="artifact-thumb">${getIconSvg(item.iconKey)}</div>
+            <div class="artifact-thumb">${getIcon(item.iconKey)}</div>
             <div>
               <div class="artifact-name">${escapeHtml(item.name)}</div>
               <div class="artifact-loc">${escapeHtml(item.locationName)}</div>

@@ -2,7 +2,7 @@ import { escapeHtml, renderGameHUD, renderMainMenu } from './GameHUD.js';
 import { renderInventoryPanel } from './InventoryPanel.js';
 import { renderJournalPanel } from './JournalPanel.js';
 import { renderPuzzlePanel } from './PuzzlePanel.js';
-import { getIconSvg } from './icons.js';
+import { getIcon } from './icons.js';
 
 export class UIManager {
   constructor(rootElement) {
@@ -25,9 +25,56 @@ export class UIManager {
     this.joystickVectorCallback = null;
     this.mobileInteractCallback = null;
     this.joystickMounted = false;
+    this.minimapBaseCanvas = null;
+    this.lastMinimapState = null;
     this.isTouchDevice =
       typeof window !== 'undefined' &&
       ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 820);
+  }
+
+  /** @param {HTMLCanvasElement} canvas painting of the world; @param {number} scale its px per world px */
+  initMinimapBase(canvas, scale) {
+    this.minimapBaseCanvas = canvas;
+    this.minimapScale = scale;
+  }
+
+  /** Local map centred on the player; finds beyond its edge are pinned to the frame. */
+  drawMinimap(state) {
+    if (!state) return;
+    this.lastMinimapState = state;
+    const canvas = this.hudLayer.querySelector('#hud-minimap');
+    if (!canvas || !this.minimapBaseCanvas) return;
+    const ctx = canvas.getContext('2d');
+    const { width: cw, height: ch } = canvas;
+    const viewW = 1020;
+    const viewH = (viewW * ch) / cw;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const x0 = clamp(state.playerX - viewW / 2, 0, state.worldWidth - viewW);
+    const y0 = clamp(state.playerY - viewH / 2, 0, state.worldHeight - viewH);
+    const k = this.minimapScale;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.minimapBaseCanvas, x0 * k, y0 * k, viewW * k, viewH * k, 0, 0, cw, ch);
+
+    const s = cw / viewW;
+    const dot = (x, y, r, fill, stroke) => {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    };
+    for (const m of state.markers || []) {
+      if (m.hidden) continue;
+      const mx = (m.x - x0) * s;
+      const my = (m.y - y0) * s;
+      const px = clamp(mx, 8, cw - 8);
+      const py = clamp(my, 8, ch - 8);
+      const off = px !== mx || py !== my;
+      dot(px, py, off ? m.radius * 0.8 : m.radius + 1, m.color, '#1c1209');
+    }
+    dot((state.playerX - x0) * s, (state.playerY - y0) * s, 5, '#ffffff', '#a8322e');
   }
 
   hasOpenModal() {
@@ -73,6 +120,13 @@ export class UIManager {
     }, durationMs);
   }
 
+  /** Short contextual line; repeated calls replace the previous hint instead of stacking. */
+  showHint(text) {
+    this.toastLayer.querySelector('.toast.hint')?.remove();
+    this.showToast(text, '', 2200);
+    this.toastLayer.lastElementChild.classList.add('hint');
+  }
+
   showMainMenu(options) {
     this.hudLayer.innerHTML = '';
     this.mobileLayer.innerHTML = '';
@@ -87,20 +141,17 @@ export class UIManager {
 
   updateHUD(data, mobileSettingMode) {
     const showMobile = this.shouldShowMobile(mobileSettingMode);
-    // Render HUD without mobile controls inside hudLayer; manage mobileLayer persistently
     renderGameHUD(this.hudLayer, {
       ...data,
-      showMobileControls: false
+      showMobileControls: showMobile
     });
+    if (this.lastMinimapState) {
+      this.drawMinimap(this.lastMinimapState);
+    }
 
     if (showMobile) {
       if (!this.joystickMounted) {
         this.mountMobileControls();
-      }
-      const btn = this.mobileLayer.querySelector('#mobile-interact-btn');
-      if (btn) {
-        btn.classList.toggle('dimmed', !data.nearbyInteractable);
-        btn.setAttribute('aria-disabled', data.nearbyInteractable ? 'false' : 'true');
       }
     } else if (this.joystickMounted) {
       this.mobileLayer.innerHTML = '';
@@ -115,67 +166,35 @@ export class UIManager {
   }
 
   mountMobileControls() {
+    const btn = (dir, dx, dy) =>
+      `<button type="button" class="dpad-btn dpad-${dir}" data-dx="${dx}" data-dy="${dy}" aria-label="Move ${dir}"></button>`;
     this.mobileLayer.innerHTML = `
-      <div class="mobile-controls">
-        <div class="joystick-zone" id="mobile-joystick" aria-label="Movement Joystick">
-          <div class="joystick-knob" id="mobile-joystick-knob"></div>
-        </div>
-        <button type="button" class="mobile-interact-btn dimmed" id="mobile-interact-btn">
-          INSPECT
-        </button>
+      <div class="dpad-cluster" id="mobile-dpad" role="group" aria-label="Directional controls">
+        ${btn('up', 0, -1)}${btn('left', -1, 0)}${btn('right', 1, 0)}${btn('down', 0, 1)}
       </div>
     `;
     this.joystickMounted = true;
 
-    const zone = this.mobileLayer.querySelector('#mobile-joystick');
-    const knob = this.mobileLayer.querySelector('#mobile-joystick-knob');
-    const interactBtn = this.mobileLayer.querySelector('#mobile-interact-btn');
+    const buttons = this.mobileLayer.querySelectorAll('.dpad-btn');
+    buttons.forEach((btn) => {
+      const dx = Number(btn.dataset.dx);
+      const dy = Number(btn.dataset.dy);
 
-    let activePointerId = null;
-    const maxRadius = 38;
+      const press = (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        this.joystickVectorCallback?.(dx, dy);
+      };
+      const release = (e) => {
+        e.preventDefault();
+        btn.classList.remove('active');
+        this.joystickVectorCallback?.(0, 0);
+      };
 
-    const resetStick = () => {
-      activePointerId = null;
-      if (knob) knob.style.transform = 'translate(0px, 0px)';
-      this.joystickVectorCallback?.(0, 0);
-    };
-
-    const updateStick = (clientX, clientY) => {
-      const rect = zone.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxRadius) {
-        dx = (dx / dist) * maxRadius;
-        dy = (dy / dist) * maxRadius;
-      }
-      if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      this.joystickVectorCallback?.(dx / maxRadius, dy / maxRadius);
-    };
-
-    zone?.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      activePointerId = e.pointerId;
-      zone.setPointerCapture(e.pointerId);
-      updateStick(e.clientX, e.clientY);
-    });
-
-    zone?.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== activePointerId) return;
-      e.preventDefault();
-      updateStick(e.clientX, e.clientY);
-    });
-
-    zone?.addEventListener('pointerup', (e) => {
-      if (e.pointerId === activePointerId) resetStick();
-    });
-    zone?.addEventListener('pointercancel', resetStick);
-
-    interactBtn?.addEventListener('click', (e) => {
-      e.preventDefault();
-      this.mobileInteractCallback?.();
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
     });
   }
 
@@ -211,7 +230,7 @@ export class UIManager {
           </div>
           <div class="modal-body">
             <div class="discovery-hero">
-              <div class="discovery-icon-frame">${getIconSvg(discovery.iconKey)}</div>
+              <div class="discovery-icon-frame">${getIcon(discovery.iconKey)}</div>
               <div>
                 <div class="badge-row">
                   ${classBadge}
@@ -328,7 +347,7 @@ export class UIManager {
             <div class="setting-row">
               <div>
                 <strong>Touch Controls</strong>
-                <div style="font-size:0.8rem;color:#dcc39a">Virtual joystick & inspect button</div>
+                <div style="font-size:0.8rem;color:#dcc39a">On-screen directional pad</div>
               </div>
               <select id="select-mobile-mode" class="btn btn-sm" style="background:#261a10">
                 <option value="auto" ${settings.showMobileControls === 'auto' ? 'selected' : ''}>Auto</option>
@@ -456,7 +475,7 @@ export class UIManager {
           </div>
           <div class="modal-body">
             <p style="margin-bottom:12px;">
-              <strong>Echoes of Time</strong> is a peaceful 2D historical exploration adventure built with Phaser 3, JavaScript (ES Modules), Vite, and custom procedural pixel-art and vector assets.
+              <strong>Echoes of Time</strong> is a peaceful 2D historical exploration adventure built with Phaser 3, JavaScript (ES Modules), Vite, and original pixel art generated for this expedition. Lettering: Kreon (SIL Open Font License).
             </p>
             <div class="info-box" style="border-left-color:#75a46c;">
               <div class="info-box-label" style="color:#9ed090;">Historical Inspiration vs. Fiction</div>
@@ -498,15 +517,15 @@ export class UIManager {
           <div class="modal-header">
             <div>
               <h2 class="modal-title">Expedition I Complete!</h2>
-              <p class="modal-subtitle">Echoes of a Lost Story — Uncovered</p>
+              <p class="modal-subtitle">The Lost Sun Temple — Uncovered</p>
             </div>
           </div>
           <div class="modal-body">
             <div class="discovery-hero">
-              <div class="discovery-icon-frame">${getIconSvg('surya_astrolabe')}</div>
+              <div class="discovery-icon-frame">${getIcon('surya_astrolabe')}</div>
               <div>
                 <p>
-                  You unsealed the <strong>Concealed Surya Chamber</strong> and recovered the copper-plate charter and solar astrolabe of Suryagarh—preserving the story of a peaceful community of ancient astronomers.
+                  You unsealed the <strong>Inner Sun Sanctum</strong> and collected <strong>The Sun Relic</strong>—preserving the astronomical wisdom and story of The Lost Sun Temple.
                 </p>
                 <div class="badge-row" style="margin-top:10px;">
                   <span class="badge badge-xp">Explorer Level ${progression.level} (${progression.xp} XP)</span>

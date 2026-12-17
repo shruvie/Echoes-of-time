@@ -1,19 +1,23 @@
 import Phaser from 'phaser';
+import { depthFor } from '../world/SuryagarhMap.js';
 
 export class Player {
   constructor(scene, x, y, initialFacing = 'down') {
     this.scene = scene;
-    this.speed = 215;
+    this.speed = 170;
     this.facing = initialFacing;
     this.joystickVector = { x: 0, y: 0 };
 
     this.sprite = scene.physics.add.sprite(x, y, 'player_sheet', this.getIdleFrame(initialFacing));
-    this.sprite.setDepth(20);
+    // sprite.x / sprite.y is the point between the explorer's feet (56x66 frame)
+    this.sprite.setOrigin(0.5, 62 / 66);
     this.sprite.setCollideWorldBounds(true);
+    this.sprite.body.setSize(20, 11);
+    this.sprite.body.setOffset(18, 52);
 
-    // Compact feet hitbox so navigating between pillars & doorways feels smooth
-    this.sprite.body.setSize(22, 16);
-    this.sprite.body.setOffset(7, 26);
+    this.shadow = scene.add.image(x, y, 'temple', 'shadow').setScale(0.42, 0.34);
+    this.inside = false;
+    this.syncDepth();
 
     this.registerAnimations(scene);
     this.setupKeys(scene);
@@ -118,11 +122,18 @@ export class Player {
       this.stop();
     }
 
-    // Dynamic y-sorting depth
-    this.sprite.setDepth(10 + Math.floor(this.sprite.y / 10));
+    this.syncDepth();
+  }
+
+  /** Sort by foot position so the explorer passes behind and in front of props. */
+  syncDepth() {
+    const depth = depthFor(this.sprite.y, this.inside);
+    this.sprite.setDepth(depth);
+    this.shadow.setPosition(this.sprite.x + 2, this.sprite.y).setDepth(this.inside ? depth - 0.5 : 5);
   }
 
   destroy() {
+    this.shadow?.destroy();
     if (this.scene?.input?.keyboard) {
       this.scene.input.keyboard.removeKey(Phaser.Input.Keyboard.KeyCodes.W);
       this.scene.input.keyboard.removeKey(Phaser.Input.Keyboard.KeyCodes.A);

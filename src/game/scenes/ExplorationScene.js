@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import { DISCOVERIES, DISCOVERY_BY_ID, MECHANISMS } from '../data/artifacts.js';
+import { DISCOVERIES, DISCOVERY_BY_ID, LORE_SPOTS, MECHANISMS } from '../data/artifacts.js';
 import { CHAMBER_PUZZLE_CONFIG } from '../data/puzzle.js';
 import { getLocationAt, WORLD_CONFIG } from '../data/locations.js';
-import { buildSuryagarhWorld } from '../world/SuryagarhMap.js';
+import { buildSuryagarhWorld, DEPTH, depthFor, MINIMAP_SCALE, renderMinimapBase } from '../world/SuryagarhMap.js';
+import { DOOR, isTerrainBlocked } from '../world/terrain.js';
+import { fitCameraZoom } from '../world/camera.js';
 import { Player } from '../entities/Player.js';
 import { Interactable } from '../entities/Interactable.js';
 import { SaveSystem, createInitialGameState } from '../systems/SaveSystem.js';
@@ -34,28 +36,53 @@ export class ExplorationScene extends Phaser.Scene {
     // Physics & World
     this.physics.world.setBounds(0, 0, WORLD_CONFIG.width, WORLD_CONFIG.height);
     this.world = buildSuryagarhWorld(this, this.gameState.puzzle.solved);
+    this.ui.initMinimapBase(renderMinimapBase(this, this.world), MINIMAP_SCALE);
 
     // Build interactables from data
     this.interactables = [];
     this.interactableById = {};
     this.spawnInteractables();
 
-    // Player
+    // Glowing golden particles orbiting The Sun Relic inside the inner sanctum
+    const relicData = DISCOVERY_BY_ID['surya_astrolabe'];
+    if (relicData) {
+      this.relicParticles = this.add.particles(relicData.x, relicData.y - 78, 'temple', {
+        frame: 'mote',
+        speed: { min: 10, max: 28 },
+        angle: { min: 0, max: 360 },
+        scale: { start: 0.9, end: 0 },
+        alpha: { start: 0.75, end: 0 },
+        lifespan: 1500,
+        frequency: 160,
+        quantity: 1
+      }).setDepth(depthFor(relicData.y, true) + 2);
+      const relic = this.interactableById['surya_astrolabe'];
+      this.world.attachInterior(relic.sprite, relic.halo, this.relicParticles);
+      if (relic.collected) this.relicParticles.stop();
+    }
+
+    // Player (a saved position inside masonry or forest falls back to the courtyard)
+    const { x: savedX, y: savedY } = this.gameState.player;
+    const sealedIn = !this.gameState.puzzle.solved && this.isSanctumPosition(savedX, savedY);
+    const validSpot = !sealedIn && !isTerrainBlocked(savedX, savedY);
     this.player = new Player(
       this,
-      this.gameState.player.x,
-      this.gameState.player.y,
+      validSpot ? savedX : WORLD_CONFIG.spawnX,
+      validSpot ? savedY : WORLD_CONFIG.spawnY,
       this.gameState.player.facing
     );
     this.physics.add.collider(this.player.sprite, this.world.solidGroup);
+    this.player.inside = this.world.updateInterior(this.player.sprite.x, this.player.sprite.y, true);
 
     // Camera
     this.cameras.main.setBounds(0, 0, WORLD_CONFIG.width, WORLD_CONFIG.height);
-    this.cameras.main.startFollow(this.player.sprite, true, 0.12, 0.12);
+    this.cameras.main.startFollow(this.player.sprite, true, 0.12, 0.12, 0, 30);
+    fitCameraZoom(this);
     this.cameras.main.fadeIn(300, 20, 14, 9);
 
     // Floating sunlit dust motes
-    this.dustEmitter = this.add.particles(0, 0, 'particle_mote', {
+    this.dustEmitter = this.add.particles(0, 0, 'temple', {
+      frame: 'mote',
       x: { min: 150, max: WORLD_CONFIG.width - 150 },
       y: { min: 150, max: WORLD_CONFIG.height - 150 },
       lifespan: 5200,
@@ -63,14 +90,30 @@ export class ExplorationScene extends Phaser.Scene {
       speedX: { min: -5, max: 5 },
       scale: { start: 0.65, end: 0.08 },
       alpha: { start: 0.42, end: 0 },
-      frequency: 110,
+      frequency: 60,
       quantity: 1
-    }).setDepth(500);
+    }).setDepth(DEPTH.particles);
+
+    // Leaves drifting across the current view
+    this.leafEmitter = this.add.particles(0, 0, 'temple', {
+      frame: 'leaf_fx',
+      x: { min: -420, max: 520 },
+      y: { min: -300, max: 60 },
+      lifespan: 5200,
+      speedX: { min: -26, max: -8 },
+      speedY: { min: 12, max: 24 },
+      rotate: { start: 0, end: 300 },
+      alpha: { start: 0.9, end: 0 },
+      frequency: 620,
+      quantity: 1
+    }).setDepth(DEPTH.particles);
+    this.leafEmitter.startFollow(this.player.sprite);
 
     // State tracking for HUD refresh
     this.currentLocation = getLocationAt(this.player.sprite.x, this.player.sprite.y);
     this.nearbyInteractable = null;
     this.lastHudSignature = '';
+    this.lastMinimapAt = 0;
     this.puzzleSelection = [];
     this.puzzleFeedback = null;
 
@@ -104,43 +147,47 @@ export class ExplorationScene extends Phaser.Scene {
   spawnInteractables() {
     for (const disc of DISCOVERIES) {
       const entity = new Interactable(this, disc, {
-        radius: 76,
+        radius: 72,
         discovered: this.inventory.hasDiscovered(disc.id),
         collected: this.inventory.hasCollected(disc.id)
       });
       this.interactables.push(entity);
       this.interactableById[disc.id] = entity;
 
-      // Add compact solid base collider for tall stone monuments
-      if (['pillar_inscription', 'yaksha_statue', 'surya_astrolabe'].includes(disc.id)) {
-        const base = this.add.rectangle(disc.x, disc.y + 12, 28, 20);
-        this.physics.add.existing(base, true);
-        this.world.solidGroup.add(base);
+      // Landmarks are solid; pedestals under collectibles belong to the world layout
+      const base = { pillar_inscription: [62, 24], yaksha_statue: [108, 34], stepwell_shrine: [88, 26] }[disc.id];
+      if (base) {
+        const zone = this.add.zone(disc.x, disc.y - base[1] / 2 - 2, base[0], base[1]);
+        this.physics.add.existing(zone, true);
+        this.world.solidGroup.add(zone);
       }
     }
 
     // Puzzle Stone Mechanism
     const mech = new Interactable(this, MECHANISMS.sun_mechanism, {
-      radius: 76,
-      textureKey: 'poi_mechanism',
+      radius: 72,
       discovered: this.gameState.puzzle.solved
     });
     this.interactables.push(mech);
     this.interactableById[MECHANISMS.sun_mechanism.id] = mech;
-    const mechBase = this.add.rectangle(MECHANISMS.sun_mechanism.x, MECHANISMS.sun_mechanism.y + 10, 28, 20);
-    this.physics.add.existing(mechBase, true);
-    this.world.solidGroup.add(mechBase);
+
+    // Hint-giving scenery
+    for (const spot of Object.values(LORE_SPOTS)) {
+      const entity = new Interactable(this, spot, { radius: 72 });
+      this.interactables.push(entity);
+      this.interactableById[spot.id] = entity;
+    }
 
     // Sealed Doorway Prompt Target
     const doorPrompt = new Interactable(this, MECHANISMS.sealed_doorway, {
-      radius: 82,
-      textureKey: 'particle_mote',
       discovered: this.gameState.puzzle.solved
     });
-    doorPrompt.sprite.setVisible(false);
-    doorPrompt.halo.setVisible(false);
     this.interactables.push(doorPrompt);
     this.interactableById[MECHANISMS.sealed_doorway.id] = doorPrompt;
+  }
+
+  isSanctumPosition(x, y) {
+    return x > 985 && x < 1315 && y > 600 && y < DOOR.y;
   }
 
   bindKeyboardInputs() {
@@ -192,6 +239,7 @@ export class ExplorationScene extends Phaser.Scene {
     if (!this.player) return;
 
     const modalOpen = this.ui.hasOpenModal();
+    this.player.inside = this.world.updateInterior(this.player.sprite.x, this.player.sprite.y);
     this.player.update(modalOpen);
 
     if (modalOpen) return;
@@ -231,10 +279,47 @@ export class ExplorationScene extends Phaser.Scene {
     if (prevId !== nextId) {
       this.refreshHUD(true);
     }
+
+    const now = this.time.now;
+    if (now - this.lastMinimapAt > 120) {
+      this.lastMinimapAt = now;
+      this.syncMinimap();
+    }
+  }
+
+  syncMinimap() {
+    if (!this.player?.sprite) return;
+    const markers = DISCOVERIES.map((d) => ({
+      x: d.x,
+      y: d.y,
+      hidden: this.inventory.hasDiscovered(d.id),
+      color: d.id === 'surya_astrolabe' ? '#ffe98a' : '#f0b83f',
+      radius: d.id === 'surya_astrolabe' ? 4 : 3.4
+    }));
+    if (!this.gameState.puzzle.solved) {
+      markers.push({
+        x: MECHANISMS.sun_mechanism.x,
+        y: MECHANISMS.sun_mechanism.y,
+        hidden: false,
+        color: '#63d8e0',
+        radius: 3.8
+      });
+    }
+    this.ui.drawMinimap({
+      worldWidth: WORLD_CONFIG.width,
+      worldHeight: WORLD_CONFIG.height,
+      playerX: this.player.sprite.x,
+      playerY: this.player.sprite.y,
+      markers
+    });
   }
 
   handleInteractAction() {
-    if (this.ui.hasOpenModal() || !this.nearbyInteractable) return;
+    if (this.ui.hasOpenModal()) return;
+    if (!this.nearbyInteractable) {
+      this.ui.showHint('Nothing within reach. Follow the gold marks on the minimap.');
+      return;
+    }
     this.player.stop();
 
     const target = this.nearbyInteractable.config;
@@ -244,12 +329,18 @@ export class ExplorationScene extends Phaser.Scene {
       return;
     }
 
+    if (target.kind === 'lore') {
+      audioSystem.playInscription();
+      this.ui.showToast(target.name, target.loreText, 5200);
+      return;
+    }
+
     if (target.kind === 'doorway') {
       audioSystem.playClick();
       if (!this.gameState.puzzle.solved) {
         this.ui.showToast(
           'Sealed Sanctum Doorway',
-          'Massive sandstone blocks bar entry. Inspect the Stone Dial Mechanism beside the entrance.'
+          'Massive sandstone slabs bar entry. Inspect the golden sun-wheel dial beside the steps.'
         );
       } else {
         this.ui.showToast('Sanctum Unsealed', 'Step inside to explore the Concealed Surya Chamber.');
@@ -261,15 +352,28 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   inspectDiscovery(discovery) {
+    if (discovery.requiresPuzzleSolved && !this.gameState.puzzle.solved) {
+      audioSystem.playPuzzleError();
+      this.ui.showToast(
+        'Sanctum Still Sealed',
+        'Solve the Sun Temple Dial Lock outside the entrance before claiming The Sun Relic.'
+      );
+      return;
+    }
+
     const isNewDiscovery = this.inventory.markDiscovered(discovery.id);
     const newlyCollected = discovery.collectible ? this.inventory.collectArtifact(discovery.id) : false;
     const xpAwarded = isNewDiscovery ? discovery.xp : 0;
 
     if (isNewDiscovery) {
-      audioSystem.playDiscovery();
+      if (discovery.kind === 'inscription') {
+        audioSystem.playInscription();
+      } else {
+        audioSystem.playDiscovery();
+      }
       const levelResult = this.progression.addXp(xpAwarded);
       this.journal.recordDiscoveryEntry(discovery);
-      this.spawnDiscoveryBurst(discovery.x, discovery.y);
+      this.spawnDiscoveryBurst(discovery.x, discovery.y - (discovery.lift || 30) - 16);
 
       if (levelResult.leveledUp) {
         this.ui.showToast(
@@ -284,6 +388,7 @@ export class ExplorationScene extends Phaser.Scene {
     // Update world object appearance
     const entity = this.interactableById[discovery.id];
     entity?.setDiscovered(true, this.inventory.hasCollected(discovery.id));
+    if (discovery.id === 'surya_astrolabe') this.relicParticles?.stop();
 
     // Evaluate quests cleanly (only awards once)
     const completedQuests = this.evaluateAndRewardQuests();
@@ -360,14 +465,14 @@ export class ExplorationScene extends Phaser.Scene {
           this.puzzleFeedback = {
             type: 'success',
             message:
-              'Deep within the sandstone wall, counterweights shift—the Western Sanctum doorway slides open!'
+              'Deep within the sandstone wall, counterweights shift—the temple doorway grinds open!'
           };
           this.world.unlockChamber();
           this.interactableById['sun_mechanism']?.setDiscovered(true, false);
           this.progression.addXp(CHAMBER_PUZZLE_CONFIG.xpReward);
           audioSystem.playChamberUnlock();
           this.cameras.main.flash(450, 244, 212, 130);
-          this.spawnDiscoveryBurst(648, 768);
+          this.spawnDiscoveryBurst(DOOR.x, DOOR.y - 40);
           this.evaluateAndRewardQuests();
           this.persistState(false);
           this.refreshHUD(true);
@@ -480,7 +585,8 @@ export class ExplorationScene extends Phaser.Scene {
   }
 
   spawnDiscoveryBurst(x, y) {
-    const burst = this.add.particles(x, y, 'particle_mote', {
+    const burst = this.add.particles(x, y, 'temple', {
+      frame: 'mote',
       speed: { min: 35, max: 110 },
       angle: { min: 0, max: 360 },
       scale: { start: 1.2, end: 0 },
@@ -488,7 +594,7 @@ export class ExplorationScene extends Phaser.Scene {
       lifespan: 750,
       quantity: 18,
       emitting: false
-    }).setDepth(520);
+    }).setDepth(DEPTH.particles + 1);
     burst.explode(18);
     this.time.delayedCall(850, () => burst.destroy());
   }
@@ -516,7 +622,7 @@ export class ExplorationScene extends Phaser.Scene {
     const activeQuest = this.questSystem.getActiveQuest();
     const prog = this.progression.getProgressInfo();
     const nearby = this.nearbyInteractable ? this.nearbyInteractable.config : null;
-    const sig = `${this.currentLocation.id}|${prog.xp}|${disc.discovered}|${disc.collectedCount}|${activeQuest?.id}:${activeQuest?.current}|${nearby?.id}|${this.settings.showMobileControls}`;
+    const sig = `${this.currentLocation.id}|${this.gameState.health}/${this.gameState.maxHealth}|${prog.xp}|${disc.discovered}|${disc.collectedCount}|${activeQuest?.id}:${activeQuest?.current}|${nearby?.id}|${this.settings.showMobileControls}`;
 
     if (!force && sig === this.lastHudSignature) return;
     this.lastHudSignature = sig;
@@ -524,6 +630,8 @@ export class ExplorationScene extends Phaser.Scene {
     this.ui.updateHUD(
       {
         locationName: this.currentLocation.name,
+        health: this.gameState.health,
+        maxHealth: this.gameState.maxHealth,
         progression: prog,
         discoveryProgress: disc,
         activeQuest,
@@ -535,6 +643,7 @@ export class ExplorationScene extends Phaser.Scene {
       },
       this.settings.showMobileControls
     );
+    this.syncMinimap();
   }
 
   cleanup() {
