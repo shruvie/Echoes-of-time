@@ -2,36 +2,53 @@ export const WORLD_CONFIG = {
   width: 2400,
   height: 1728,
   tileSize: 48,
-  spawnX: 1200,
-  spawnY: 1440
+  spawnX: 1196,
+  spawnY: 1046
+};
+
+export const EXPEDITION_META = {
+  id: 'lost_sun_temple',
+  title: 'THE LOST SUN TEMPLE',
+  bannerTitle: 'The Lost Sun Temple',
+  subtitle: 'Expedition I: The Lost Sun Temple'
 };
 
 export const LOCATIONS = {
   southern_gate: {
     id: 'southern_gate',
-    name: 'Southern Gatehouse',
-    subtitle: 'Weathered sandstone entrance to Suryagarh',
-    bounds: { x: 860, y: 1200, w: 680, h: 480 },
+    name: 'Outer Temple Courtyard',
+    subtitle: 'Weathered sandstone approach to the Lost Sun Temple',
+    bounds: { x: 780, y: 900, w: 820, h: 420 },
     historicalContext:
-      'Early Indian temple complexes typically oriented gateways toward cardinal directions, welcoming travelers from stone-paved approach roads.',
+      'Early Indian temple complexes typically oriented gateways toward cardinal directions, welcoming travelers along stone-paved approach paths.',
     storyLore:
-      'Your field notes mark this collapsed torana arch as the outer threshold of Suryagarh—abandoned peacefully centuries ago after the river shifted.'
+      'Sunlit flagstones and fallen pillars mark the outer threshold of the Lost Sun Temple, hidden for centuries beneath encroaching forest.'
+  },
+  expedition_camp: {
+    id: 'expedition_camp',
+    name: 'Abandoned Expedition Camp',
+    subtitle: 'Weathered canvas tent, field notes & glowing lanterns',
+    bounds: { x: 690, y: 950, w: 370, h: 290 },
+    historicalContext:
+      'Early 20th-century archaeological surveys across central India relied on portable canvas camps, hand-drawn site plans, and kerosene lanterns.',
+    storyLore:
+      'Dr. Kavita Rao’s 1924 field tent still stands beside a cold campfire ring, crates, and a parchment map pointing toward the temple inscriptions.'
   },
   eastern_pavilion: {
     id: 'eastern_pavilion',
-    name: 'Surveyor’s Ruined Pavilion',
-    subtitle: 'Collapsed rest-house & 1920s dig camp',
-    bounds: { x: 1620, y: 980, w: 580, h: 480 },
+    name: 'Eastern Excavation Trench',
+    subtitle: 'Roped dig site & buried carved sun-disc',
+    bounds: { x: 1236, y: 1076, w: 300, h: 200 },
     historicalContext:
-      'Open pillared mandapas often served pilgrims and travelling scholars as shaded rest pavilions along trade routes.',
+      'Stratified excavation pits with grid ropes allow archaeologists to document buried architectural reliefs without disturbing surrounding masonry.',
     storyLore:
-      'Broken survey stakes suggest an earlier expedition camped here in the 1920s before abandoning their search.'
+      'Shovels, pickaxes, and wooden crates surround a half-uncovered solar wheel buried beneath centuries of silt.'
   },
   central_mandapa: {
     id: 'central_mandapa',
     name: 'Central Mandapa Courtyard',
     subtitle: 'Heart of the sunken sandstone sanctuary',
-    bounds: { x: 880, y: 680, w: 640, h: 460 },
+    bounds: { x: 250, y: 900, w: 540, h: 370 },
     historicalContext:
       'Gupta-era and early medieval mandapas featured raised plinths, carved sandstone pillars, and central solar motifs aligned with seasonal equinoxes.',
     storyLore:
@@ -41,27 +58,27 @@ export const LOCATIONS = {
     id: 'pillar_terrace',
     name: 'Pillar Inscription Terrace',
     subtitle: 'Northern sandstone dais & edict column',
-    bounds: { x: 880, y: 200, w: 500, h: 420 },
+    bounds: { x: 250, y: 290, w: 540, h: 360 },
     historicalContext:
       'Monolithic polished sandstone pillars bearing Brahmi edicts date back to the Mauryan period (3rd century BCE), inspiring centuries of commemorative stambhas.',
     storyLore:
-      'A single sandstone stambha rises intact on this terrace, its weathered script whispering instructions for the western sanctum.'
+      'A tall sandstone stambha rises between flickering stone braziers, its weathered script revealing the sequence that unseals the Sun Temple.'
   },
   surya_kund: {
     id: 'surya_kund',
-    name: 'Surya Kund Stepwell',
-    subtitle: 'Ancient stepped sandstone water basin',
-    bounds: { x: 1380, y: 220, w: 520, h: 460 },
+    name: 'Waterfall Stream & Surya Kund',
+    subtitle: 'Cascading forest stream, wooden bridge & stepped basin',
+    bounds: { x: 1680, y: 310, w: 560, h: 390 },
     historicalContext:
-      'Stepped kunds—like those at Modhera and Chand Baori—stored monsoon rainwater and provided ritual cleansing pools beside sacred shrines.',
+      'Stepped kunds—like those at Modhera and Chand Baori—stored rainwater and channeled forest streams for ritual cleansing beside sacred shrines.',
     storyLore:
-      'Clear groundwater still shimmers inside the mossy steps, reflecting the surrounding sandstone arches.'
+      'Clear mountain water spills over mossy sandstone ledges beneath a sturdy wooden rope bridge leading toward the sacred grove.'
   },
   banyan_grove: {
     id: 'banyan_grove',
     name: 'Sacred Banyan Grove',
-    subtitle: 'Shaded eastern sanctuary beneath aerial roots',
-    bounds: { x: 1740, y: 420, w: 540, h: 480 },
+    subtitle: 'Shaded eastern sanctuary beneath ancient roots',
+    bounds: { x: 1716, y: 860, w: 560, h: 420 },
     historicalContext:
       'Banyan (Ficus benghalensis) and neem groves were traditionally protected as sacred commons adjoining village shrines and water reservoirs.',
     storyLore:
@@ -69,28 +86,35 @@ export const LOCATIONS = {
   },
   western_sanctum: {
     id: 'western_sanctum',
-    name: 'Western Sanctum Approach',
-    subtitle: 'Carved stone threshold & astronomical lock',
-    bounds: { x: 640, y: 520, w: 260, h: 560 },
+    name: 'Lost Sun Temple Entrance',
+    subtitle: 'Carved sandstone gateway, guardian relief & dial lock',
+    bounds: { x: 1010, y: 896, w: 370, h: 106 },
     historicalContext:
-      'Rock-cut and structural sanctuaries frequently guarded inner garbhagriha chambers with thick dressed-stone masonry fitted without mortar.',
+      'Indian temple entrances (toranas and garbhagriha thresholds) paired guardian reliefs and stone steps with deeply carved geometric masonry.',
     storyLore:
-      'A heavy stone slab seals the western shrine. Beside it stands an unusual rotating sandstone dial.'
+      'Flickering fire braziers guard the sealed temple steps while a silent sandstone guardian looks out beside the rotating dial mechanism.'
   },
   hidden_chamber: {
     id: 'hidden_chamber',
-    name: 'Concealed Surya Chamber',
-    subtitle: 'Sealed inner vault of the star-keepers',
-    bounds: { x: 120, y: 520, w: 520, h: 560 },
+    name: 'Inner Sun Sanctum',
+    subtitle: 'Sealed vault housing The Sun Relic',
+    bounds: { x: 1015, y: 610, w: 270, h: 284 },
     historicalContext:
-      'Royal copper-plate grants (Tamrapatra) and brass astronomical instruments (Yantraraja) preserved lineages, solar calendars, and scholarly treaties.',
+      'Inner sanctums preserved sacred cosmological emblems, astronomical instruments, and royal grants away from weather and intrusion.',
     storyLore:
-      'Untouched for centuries, the inner chamber preserves the observatory’s greatest heirloom bathed in warm amber light.'
+      'Bathed in warm golden light inside the temple’s hidden chamber, The Sun Relic rests atop an intricately carved sandstone pedestal.'
   }
 };
 
+// Nested areas first: the camp, trench and temple steps all sit inside the outer courtyard
+const LOOKUP_ORDER = [
+  'hidden_chamber', 'western_sanctum', 'expedition_camp', 'eastern_pavilion', 'southern_gate',
+  'central_mandapa', 'pillar_terrace', 'surya_kund', 'banyan_grove'
+];
+
 export function getLocationAt(x, y) {
-  for (const loc of Object.values(LOCATIONS)) {
+  for (const id of LOOKUP_ORDER) {
+    const loc = LOCATIONS[id];
     const { bounds } = loc;
     if (
       x >= bounds.x &&
@@ -103,11 +127,11 @@ export function getLocationAt(x, y) {
   }
   return {
     id: 'ruined_grounds',
-    name: 'Suryagarh Sanctuary Grounds',
-    subtitle: 'Sunlit sandstone ruins & overgrown paths',
+    name: 'Lost Sun Temple Grounds',
+    subtitle: 'Sunlit sandstone ruins & dense forest paths',
     historicalContext:
-      'Across northern and central India, abandoned sandstone temples often blended into surrounding scrubland while preserving stratified clues of multiple eras.',
+      'Across northern and central India, abandoned sandstone temples often blended into surrounding forest while preserving stratified clues of multiple eras.',
     storyLore:
-      'Warm breezes stir the wild grass between fallen masonry blocks.'
+      'Warm breezes stir the wild grass and forest mist between fallen masonry blocks.'
   };
 }

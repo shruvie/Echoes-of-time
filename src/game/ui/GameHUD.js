@@ -1,8 +1,11 @@
-import { getIconSvg } from './icons.js';
+import { EXPEDITION_META } from '../data/locations.js';
+import { getIcon } from './icons.js';
 
 export function renderGameHUD(container, data) {
   const {
     locationName,
+    health,
+    maxHealth,
     progression,
     discoveryProgress,
     activeQuest,
@@ -14,105 +17,121 @@ export function renderGameHUD(container, data) {
     onInteract
   } = data;
 
-  const questBlock = activeQuest
-    ? `
-      <div class="quest-tracker-label">Active Expedition Quest</div>
-      <div class="quest-tracker-title">${escapeHtml(activeQuest.title)}</div>
-      <div class="quest-tracker-desc">${escapeHtml(activeQuest.description)}</div>
-      <div class="quest-tracker-progress">${escapeHtml(activeQuest.objectiveText)} (${activeQuest.current}/${activeQuest.targetCount})</div>
-    `
-    : `
-      <div class="quest-tracker-label">Expedition Complete</div>
-      <div class="quest-tracker-title">Suryagarh Sanctuary Uncovered</div>
-      <div class="quest-tracker-desc">All five expedition quests are complete. Keep exploring for remaining discoveries!</div>
-    `;
+  const totalHearts = Math.max(1, Math.ceil(maxHealth / 2));
+  const heartsHtml = Array.from({ length: totalHearts }, (_, i) => {
+    const units = health - i * 2;
+    return getIcon(units >= 2 ? 'heart_full' : units === 1 ? 'heart_half' : 'heart_empty');
+  }).join('');
+  const healthPercent = Math.max(0, Math.min(100, Math.round((health / maxHealth) * 100)));
+  const allFound = discoveryProgress.discovered >= discoveryProgress.total;
+  const xpTitle =
+    progression.nextXpRemaining > 0
+      ? `${progression.rankTitle}: ${progression.xp} XP, ${progression.nextXpRemaining} to next level`
+      : `${progression.rankTitle}: ${progression.xp} XP`;
 
-  const promptHtml = nearbyInteractable
-    ? `
-      <button type="button" class="hud-prompt interactive-ui fade-in" id="hud-interact-prompt">
-        <span class="key-badge">E</span>
-        <span>Inspect ${escapeHtml(nearbyInteractable.shortLabel || nearbyInteractable.name)}</span>
-      </button>
-    `
-    : '';
+  const quest = activeQuest
+    ? {
+        title: activeQuest.title,
+        text: activeQuest.objectiveText,
+        count: `${activeQuest.current}/${activeQuest.targetCount}`
+      }
+    : {
+        title: allFound ? 'Sanctuary Fully Explored' : 'The Sun Relic Uncovered',
+        text: allFound ? 'Every discovery has been recorded.' : 'Remaining discoveries are marked on the map.',
+        count: ''
+      };
 
-  const mobileHtml = showMobileControls
+  const contextualHtml = nearbyInteractable
     ? `
-      <div class="mobile-controls" id="mobile-controls">
-        <div class="joystick-zone" id="mobile-joystick" aria-label="Movement Joystick">
-          <div class="joystick-knob" id="mobile-joystick-knob"></div>
+      <div class="contextual-panel interactive-ui fade-in" id="hud-interact-prompt">
+        <div class="contextual-icon">${getIcon(nearbyInteractable.iconKey)}</div>
+        <div class="contextual-copy">
+          <div class="contextual-title">${escapeHtml(nearbyInteractable.name)}</div>
+          <div class="contextual-desc">${escapeHtml(nearbyInteractable.description)}</div>
         </div>
-        <button
-          type="button"
-          class="mobile-interact-btn ${nearbyInteractable ? '' : 'dimmed'}"
-          id="mobile-interact-btn"
-          ${nearbyInteractable ? '' : 'aria-disabled="true"'}
-        >
-          INSPECT
+        <button type="button" class="gold-btn" id="btn-context-action" title="Press E">
+          ${escapeHtml(nearbyInteractable.actionLabel)}
         </button>
       </div>
     `
     : '';
 
   container.innerHTML = `
-    <div class="hud-root">
+    <div class="hud-root${nearbyInteractable ? ' has-prompt' : ''}">
       <div class="hud-top-left">
-        <div class="hud-card">
-          <div class="hud-location-row">
-            <span class="hud-location-name">${escapeHtml(locationName)}</span>
-            <span class="hud-level-pill">Lv. ${progression.level} · ${progression.xp} XP</span>
-          </div>
-          <div class="hud-xp-bar" title="${escapeHtml(progression.rankTitle)}">
-            <div class="hud-xp-fill" style="width: ${progression.percent}%"></div>
-          </div>
-          <div class="hud-discovery-row">
-            <span>Discoveries: <strong>${discoveryProgress.discovered} of ${discoveryProgress.total}</strong></span>
-            <span>Artifacts: <strong>${discoveryProgress.collectedCount}/${discoveryProgress.totalCollectibles}</strong></span>
-          </div>
+        <div class="portrait-wrap" title="${escapeHtml(xpTitle)}">
+          ${getIcon('portrait')}
+          <span class="portrait-level-tag">Lv. ${progression.level}</span>
         </div>
-
-        <div class="hud-card quest-tracker">
-          ${questBlock}
+        <div class="player-vitals">
+          <div class="hearts-row" role="img" aria-label="Health ${health} of ${maxHealth}">${heartsHtml}</div>
+          <div class="health-bar" title="Health ${health}/${maxHealth}">
+            <div class="health-track"><div class="health-fill" style="width: ${healthPercent}%"></div></div>
+          </div>
+          <div class="hud-stats">
+            <span>${progression.xp} XP</span>
+            <span>Discoveries ${discoveryProgress.discovered}/${discoveryProgress.total}</span>
+          </div>
         </div>
       </div>
 
       <div class="hud-top-right">
-        <button type="button" class="icon-btn" id="btn-hud-inventory" title="Open Inventory (I)">
-          <span class="key-badge">I</span>
-          <span>Inventory (${discoveryProgress.collectedCount}/${discoveryProgress.totalCollectibles})</span>
+        <button type="button" class="expedition-banner" id="btn-expedition-banner" title="Open Expedition Journal (J)">
+          ${getIcon('compass')}
+          <span>${escapeHtml(EXPEDITION_META.bannerTitle)}</span>
         </button>
-        <button type="button" class="icon-btn" id="btn-hud-journal" title="Open Discovery Journal (J)">
-          <span class="key-badge">J</span>
-          <span>Journal</span>
-        </button>
-        <button type="button" class="icon-btn" id="btn-hud-pause" title="Pause & Settings (Esc)">
-          <span class="key-badge">Esc</span>
-          <span>Menu</span>
-        </button>
+        <div class="minimap-frame">
+          <span class="minimap-compass-n">N</span>
+          <canvas id="hud-minimap" width="204" height="180" aria-label="Map of the surrounding ruins"></canvas>
+        </div>
+        <div class="quest-tracker">
+          <div class="quest-tracker-place">${escapeHtml(locationName)}</div>
+          <div class="quest-tracker-title">${escapeHtml(quest.title)}</div>
+          <div class="quest-tracker-desc">${escapeHtml(quest.text)}${quest.count ? ` <strong>${quest.count}</strong>` : ''}</div>
+        </div>
       </div>
 
-      ${promptHtml}
-      ${mobileHtml}
+      ${contextualHtml}
 
-      <div class="hud-controls-hint">WASD / Arrows: Move · E: Inspect · I: Inventory · J: Journal · Esc: Pause</div>
+      <div class="hud-action-dock">
+        <div class="dock-minor">
+          <button type="button" class="round-btn small" id="btn-hud-pause" title="Menu & Settings (Esc)" aria-label="Menu and settings">${getIcon('gear')}</button>
+          <button type="button" class="round-btn small" id="btn-hud-journal" title="Discovery Journal (J)" aria-label="Discovery journal">${getIcon('book')}</button>
+        </div>
+        <div class="dock-major">
+          <button type="button" class="round-btn large${nearbyInteractable ? ' ready' : ''}" id="btn-hud-interact" title="Examine (E)" aria-label="Examine">${getIcon('trowel')}</button>
+          <button type="button" class="round-btn" id="btn-hud-inventory" title="Field Backpack (I)" aria-label="Field backpack">
+            ${getIcon('backpack')}
+            <span class="count-pill">${discoveryProgress.collectedCount}/${discoveryProgress.totalCollectibles}</span>
+          </button>
+        </div>
+      </div>
+
+      ${showMobileControls ? '' : '<div class="hud-controls-hint"><b>WASD</b><span>Move</span><b>E</b><span>Examine</span><b>I</b><span>Backpack</span><b>J</b><span>Journal</span><b>Esc</b><span>Menu</span></div>'}
     </div>
   `;
 
-  container.querySelector('#btn-hud-inventory')?.addEventListener('click', onOpenInventory);
-  container.querySelector('#btn-hud-journal')?.addEventListener('click', onOpenJournal);
-  container.querySelector('#btn-hud-pause')?.addEventListener('click', onOpenPause);
-  container.querySelector('#hud-interact-prompt')?.addEventListener('click', onInteract);
-  container.querySelector('#mobile-interact-btn')?.addEventListener('click', onInteract);
+  const bind = (id, handler) =>
+    container.querySelector(id)?.addEventListener('click', (e) => {
+      e.currentTarget.blur(); // keep keyboard focus on the game
+      handler();
+    });
+  bind('#btn-hud-inventory', onOpenInventory);
+  bind('#btn-hud-journal', onOpenJournal);
+  bind('#btn-expedition-banner', onOpenJournal);
+  bind('#btn-hud-pause', onOpenPause);
+  bind('#btn-context-action', onInteract);
+  bind('#btn-hud-interact', onInteract);
 }
 
 export function renderMainMenu(container, { hasSave, onNewGame, onContinue, onSettings, onCredits }) {
   container.innerHTML = `
     <div class="menu-screen fade-in">
       <div class="menu-card">
-        <div class="menu-emblem">${getIconSvg('emblem')}</div>
+        <div class="menu-emblem">${getIcon('emblem')}</div>
         <h1 class="menu-title">ECHOES OF TIME</h1>
         <p class="menu-tagline">Explore. Discover. Uncover.</p>
-        <div class="menu-location-tag">Expedition I: Suryagarh Sandstone Sanctuary</div>
+        <div class="menu-location-tag">${escapeHtml(EXPEDITION_META.subtitle)}</div>
 
         <div class="menu-actions">
           <button type="button" class="btn btn-primary" id="menu-play-btn">

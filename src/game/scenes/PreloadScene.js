@@ -1,29 +1,37 @@
 import Phaser from 'phaser';
-import { generateAllTextures } from '../assets/TextureGenerator.js';
+
+import atlasUrl from '../../assets/temple/temple_atlas.png';
+import atlasData from '../../assets/temple/temple_atlas.json';
+import groundUrl from '../../assets/temple/ground_materials.png';
+import waterUrl from '../../assets/temple/water.png';
+import waterfallUrl from '../../assets/temple/waterfall.png';
+import explorerUrl from '../../assets/temple/explorer.png';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
     super('PreloadScene');
   }
 
-  create() {
-    // Show subtle loading text on canvas while generating textures
+  preload() {
     const { width, height } = this.scale;
-    const label = this.add
-      .text(width / 2, height / 2, 'Preparing Suryagarh Sanctuary...', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '20px',
+    this.add
+      .text(width / 2, height / 2, 'Uncovering The Lost Sun Temple...', {
+        fontFamily: 'Kreon, Georgia, serif',
+        fontSize: '22px',
         color: '#f4e8d1'
       })
       .setOrigin(0.5);
 
-    try {
-      generateAllTextures(this);
-    } catch (err) {
-      console.error('Texture generation warning:', err);
-    }
+    this.load.on('loaderror', (file) => console.error(`Asset failed to load: ${file.key} (${file.url})`));
+    this.load.atlas('temple', atlasUrl, atlasData);
+    this.load.image('ground_materials', groundUrl);
+    this.load.image('water', waterUrl);
+    this.load.image('waterfall', waterfallUrl);
+    this.load.spritesheet('player_sheet', explorerUrl, { frameWidth: 56, frameHeight: 66 });
+  }
 
-    label.destroy();
-    this.scene.start('MenuScene');
+  create() {
+    // Yield one frame so the loading label is painted before the ground is composed
+    this.time.delayedCall(30, () => this.scene.start('MenuScene'));
   }
 }

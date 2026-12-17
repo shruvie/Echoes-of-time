@@ -1,6 +1,8 @@
 import { WORLD_CONFIG } from '../data/locations.js';
 
 const SAVE_KEY = 'echoes_of_time_save_v1';
+// Bumped when landmark coordinates move; older saves keep all progress but respawn at the courtyard
+const WORLD_LAYOUT = 2;
 const SETTINGS_KEY = 'echoes_of_time_settings_v1';
 
 export const DEFAULT_SETTINGS = {
@@ -12,6 +14,7 @@ export const DEFAULT_SETTINGS = {
 export function createInitialGameState() {
   return {
     version: 1,
+    worldLayout: WORLD_LAYOUT,
     savedAt: null,
     player: {
       x: WORLD_CONFIG.spawnX,
@@ -20,6 +23,8 @@ export function createInitialGameState() {
     },
     xp: 0,
     level: 1,
+    health: 10,
+    maxHealth: 10,
     discoveredIds: [],
     collectedArtifactIds: [],
     examinedInscriptions: [],
@@ -58,17 +63,23 @@ function normalizeState(raw) {
 
   const px = Number(raw.player?.x);
   const py = Number(raw.player?.y);
-  const validX = Number.isFinite(px) && px >= 40 && px <= WORLD_CONFIG.width - 40 ? px : base.player.x;
-  const validY = Number.isFinite(py) && py >= 40 && py <= WORLD_CONFIG.height - 40 ? py : base.player.y;
+  const sameLayout = raw.worldLayout === WORLD_LAYOUT;
+  const validX = sameLayout && Number.isFinite(px) && px >= 40 && px <= WORLD_CONFIG.width - 40 ? px : base.player.x;
+  const validY = sameLayout && Number.isFinite(py) && py >= 40 && py <= WORLD_CONFIG.height - 40 ? py : base.player.y;
   const validFacing = ['up', 'down', 'left', 'right'].includes(raw.player?.facing)
     ? raw.player.facing
     : 'down';
 
   const xp = Number.isFinite(Number(raw.xp)) && Number(raw.xp) >= 0 ? Math.floor(Number(raw.xp)) : 0;
   const level = Number.isFinite(Number(raw.level)) && Number(raw.level) >= 1 ? Math.floor(Number(raw.level)) : 1;
+  const maxHealth = Number.isFinite(Number(raw.maxHealth)) && Number(raw.maxHealth) > 0 ? Math.floor(Number(raw.maxHealth)) : 10;
+  const health = Number.isFinite(Number(raw.health))
+    ? Math.max(0, Math.min(maxHealth, Math.floor(Number(raw.health))))
+    : maxHealth;
 
   return {
     version: 1,
+    worldLayout: WORLD_LAYOUT,
     savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : null,
     player: {
       x: validX,
@@ -77,6 +88,8 @@ function normalizeState(raw) {
     },
     xp,
     level,
+    health,
+    maxHealth,
     discoveredIds: sanitizeArray(raw.discoveredIds),
     collectedArtifactIds: sanitizeArray(raw.collectedArtifactIds),
     examinedInscriptions: sanitizeArray(raw.examinedInscriptions),

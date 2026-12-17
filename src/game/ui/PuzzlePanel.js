@@ -1,6 +1,6 @@
 import { CHAMBER_PUZZLE_CONFIG, PUZZLE_SYMBOLS } from '../data/puzzle.js';
 import { escapeHtml } from './GameHUD.js';
-import { getIconSvg } from './icons.js';
+import { getIcon } from './icons.js';
 
 export function renderPuzzlePanel(
   container,
@@ -25,7 +25,7 @@ export function renderPuzzlePanel(
         <div class="puzzle-slot ${sym ? 'filled' : ''}">
           ${
             sym
-              ? `${getIconSvg(sym.id)}<span style="font-size:0.78rem;font-weight:700">${escapeHtml(sym.name)}</span>`
+              ? `${getIcon(sym.id)}<span style="font-size:0.78rem;font-weight:700">${escapeHtml(sym.name)}</span>`
               : `<span style="font-size:0.78rem;color:#b68d5c">Ring ${idx + 1}</span>`
           }
         </div>
@@ -41,7 +41,7 @@ export function renderPuzzlePanel(
         data-symbol="${sym.id}"
         ${solved || selectedSequence.length >= 3 ? 'disabled' : ''}
       >
-        ${getIconSvg(sym.id)}
+        ${getIcon(sym.id)}
         <strong style="font-size:0.84rem">${escapeHtml(sym.name)}</strong>
         <span style="font-size:0.72rem;color:#dcc39a">${escapeHtml(sym.sanskrit)}</span>
       </button>
@@ -62,7 +62,7 @@ export function renderPuzzlePanel(
         <div class="modal-header">
           <div>
             <h2 class="modal-title">${escapeHtml(CHAMBER_PUZZLE_CONFIG.title)}</h2>
-            <p class="modal-subtitle">Western Sanctum Stone Lock</p>
+            <p class="modal-subtitle">Lost Sun Temple Entrance</p>
           </div>
           <button type="button" class="btn btn-sm" id="puzzle-close-btn">Close (Esc)</button>
         </div>
